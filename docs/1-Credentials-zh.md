@@ -395,7 +395,7 @@ byteplussdkcore.Configuration.set_default(configuration)
 
 - `AK` / 空值
 - `StsToken`
-- `RamRoleArn`（委托给 `StsCredentialProvider`）
+- `iamrole`（委托给 `StsCredentialProvider`）
 - `OIDC`（委托给 `StsOidcCredentialProvider`）
 - `EcsRole`（委托给 `EcsRoleCredentialProvider`）
 - `SSO`（委托给 `SsoCredentialProvider`）：读取 CLI sso 缓存中的 OAuth token 并获取角色 STS，默认只在内存中刷新，见[运行时刷新行为](#运行时刷新行为sso--console-login)

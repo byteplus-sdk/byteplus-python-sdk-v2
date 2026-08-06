@@ -76,7 +76,7 @@ class CLIConfigCredentialProvider(Provider):
 
         if mode in ("ak", ""):
             self._static_cred = self._read_ak_mode(profile, profile_name)
-        elif mode == "ramrolearn":
+        elif mode in ("ramrolearn", "iamrole"):
             self._static_cred = None
             self._delegate = self._create_ram_role_arn_delegate(profile, profile_name)
         elif mode == "oidc":
@@ -208,19 +208,19 @@ class CLIConfigCredentialProvider(Provider):
 
         if not ak or not sk:
             raise RuntimeError(
-                "{}: profile '{}' mode is RamRoleArn but access-key/secret-key is not set.".format(
+                "{}: profile '{}' mode is iamrole but access-key/secret-key is not set.".format(
                     self.PROVIDER_NAME, profile_name
                 )
             )
         if not role_name:
             raise RuntimeError(
-                "{}: profile '{}' mode is RamRoleArn but role-name is not set.".format(
+                "{}: profile '{}' mode is iamrole but role-name is not set.".format(
                     self.PROVIDER_NAME, profile_name
                 )
             )
         if not account_id:
             raise RuntimeError(
-                "{}: profile '{}' mode is RamRoleArn but account-id is not set.".format(
+                "{}: profile '{}' mode is iamrole but account-id is not set.".format(
                     self.PROVIDER_NAME, profile_name
                 )
             )

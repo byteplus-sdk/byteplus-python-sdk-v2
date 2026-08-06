@@ -338,7 +338,7 @@ Supported modes in profile (case-insensitive):
 
 - `AK` / empty
 - `StsToken`
-- `RamRoleArn` (delegates to `StsCredentialProvider`)
+- `iamrole` (delegates to `StsCredentialProvider`)
 - `OIDC` (delegates to `StsOidcCredentialProvider`)
 - `EcsRole` (delegates to `EcsRoleCredentialProvider`)
 - `SSO` Reads the OAuth token from the CLI sso cache and obtains role STS credentials (by default the SDK refreshes the access token in memory only; see [Runtime Refresh Behavior](#runtime-refresh-behavior-sso--console-login))
