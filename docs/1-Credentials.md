@@ -16,6 +16,7 @@ The BytePlus Python SDK supports explicit credentials and `CredentialProvider`-b
 | `StsSamlCredentialProvider` | STS AssumeRoleWithSAML | Yes | SAML federation |
 | `EnvironmentVariableCredentialProvider` | Read from env vars | No | CI/CD and container env injection |
 | `CLIConfigCredentialProvider` | Read from `~/.byteplus/config.json` | Depends on mode | Reuse CLI login/profile |
+| `CLIOrDefaultCredentialProvider` | CLI profile if selected, else default chain | Depends on delegated provider | Behave like the CLI |
 | `EcsRoleCredentialProvider` | Read from ECS IMDS | Yes | ECS instance role credentials |
 | `DefaultCredentialProvider` | Chain wrapper | Depends on delegated provider | No AK/SK in application code |
 
@@ -340,11 +341,11 @@ Supported modes in profile (case-insensitive):
 - `RamRoleArn` (delegates to `StsCredentialProvider`)
 - `OIDC` (delegates to `StsOidcCredentialProvider`)
 - `EcsRole` (delegates to `EcsRoleCredentialProvider`)
-- `SSO` Reads STS credentials from the CLI sso cache (SDK refreshes access token in-memory, never writes the cache file)
-- `console-login` Reads STS credentials from the CLI console-login cache (SDK refreshes via OAuth `refresh_token` in-memory, never writes the cache file)
+- `SSO` Reads the OAuth token from the CLI sso cache and obtains role STS credentials (by default the SDK refreshes the access token in memory only; see [Runtime Refresh Behavior](#runtime-refresh-behavior-sso--console-login))
+- `console-login` Reads STS credentials from the CLI console-login cache (by default the SDK refreshes via OAuth `refresh_token` in memory only; see [Runtime Refresh Behavior](#runtime-refresh-behavior-sso--console-login))
   - Required: `login-session`
   - Run `bp login` first so the CLI writes `mode: "console-login"` and `login-session` into the selected profile.
-  - Reads the cache written by the `bp login` CLI command at `<cli-config-dir>/login/cache/<sha1(login_session)>.json`. Refresh is performed automatically via the OAuth `refresh_token` grant when the cached STS credentials are near expiry; the SDK updates its in-memory state only and never writes the cache file.
+  - Reads the cache written by the `bp login` CLI command at `<cli-config-dir>/login/cache/<sha1(login_session)>.json` (or `BYTEPLUS_LOGIN_CACHE_DIRECTORY`). Refresh is performed automatically via the OAuth `refresh_token` grant when the cached STS credentials are near expiry.
 
 Example: explicitly use CLI provider with a specified profile and config path.
 
@@ -365,28 +366,127 @@ byteplussdkcore.Configuration.set_default(configuration)
 
 #### Runtime Refresh Behavior (sso / console-login)
 
-For `sso` and `console-login` modes the SDK owns refresh in memory and never
-writes any local file. Key invariants:
+For `sso` and `console-login` modes the SDK offers two ways to refresh:
 
-- **Read-only on disk**: `config.json`, `~/.byteplus/sso/cache/*.json` and
-  `~/.byteplus/login/cache/*.json` are read on bootstrap. Console-login reads
-  the login cache once more if the signin service rejects the in-memory refresh
-  token (`invalid_grant` fallback). They are never written by the SDK.
-- **In-memory refresh**: when the cached `access_token` is past its expiry
-  buffer (60 seconds), the SDK exchanges the cached `refresh_token` at the
-  OAuth `/token` endpoint and updates its in-memory state. SSO then calls
+- **Default (`CLIConfigCredentialProvider` / default credential chain): refresh
+  in memory only.** On every renewal the SDK re-reads
+  `~/.byteplus/login/cache/*.json` (console-login) or
+  `~/.byteplus/sso/cache/*.json` (SSO). If the cached `access_token` is not
+  within its expiry buffer (60 seconds) it is used directly; otherwise the
+  cached `refresh_token` is exchanged at the OAuth `/token` endpoint and the
+  result is kept in memory only. No file is written. SSO then calls
   CloudIdentity Portal `GetRoleCredentials`; console-login parses STS from the
   refreshed signin access token.
-- **Invalid-grant fallback** (console-login only): on HTTP 400
-  `invalid_grant`, the SDK re-reads the cache file once. If the disk
-  `refresh_token` differs from the in-memory one (i.e. `bp login` rotated it
-  under the SDK), the SDK retries with the disk refresh token; otherwise it
-  reports an actionable error pointing at `bp login`.
-- **Refresh-token expiry**: when refresh can no longer proceed, the SDK raises
-  a clear error instructing the user to run `bp login` (console-login) or
+- **Explicit refresh (`refresh_cli_credentials`): refresh and write back.**
+  Intended for bp and other command-line tools built on the CLI credentials:
+  call it at the start of each command. When the `access_token` has expired it
+  is refreshed and written back to the cache, so later processes (including
+  the default mode) reuse it instead of refreshing again. It returns a
+  `CLIRefreshResult` with `credentials`, `refreshed`, `persisted` and
+  `persist_error`.
+
+Explicit refresh follows the shared cache protocol used by bp and the SDKs of
+all languages (see
+[`token_cache_store.py`](../byteplussdkcore/auth/providers/token_cache_store.py) and
+[`cli_config_provider.py`](../byteplussdkcore/auth/providers/cli_config_provider.py)):
+
+- The OAuth refresh itself is not locked. Writing back holds `<cache file>.lock`
+  (created atomically with O_EXCL). If the lock exists the write is skipped; a
+  lock older than 10 seconds (by modification time) is treated as stale,
+  removed and retried once. The cache is re-read after acquiring the lock.
+- If the cache has been deleted (`bp logout` / `bp sso logout`) it is not
+  recreated; if another process has already updated it, the write is
+  abandoned. In both cases `persisted` is `False` and `persist_error` is `None`.
+- The write uses the latest content on disk as its base, only overrides the
+  refreshed top-level fields, keeps every other field as its original JSON
+  text (high-precision numbers, large integers and nested values are not
+  converted), and atomically replaces the file
+  through a temp file plus rename (`os.replace`).
+- Right before the rename, the write-back re-checks that the lock is still
+  owned by this process and that the cache is byte-identical to the copy
+  re-read under the lock; otherwise it skips the write-back (credentials are
+  still returned). This narrows, but cannot fully close, the window against a
+  concurrent login / logout: in rare timing, a cache may reappear once after
+  logout, or one new login may be overwritten; simply run `bp logout` /
+  `bp login` again.
+- When the write fails (directory not writable, disk full, ...)
+  `persist_error` gives the reason; the returned credentials are still valid,
+  the cache file is left untouched and the next process refreshes again.
+  Writes by another process in progress are skipped silently.
+- `bp login` / `bp logout` have the highest priority: they remove the lock file
+  first and then write or delete the cache (`save_token_cache_file` /
+  `remove_token_cache_file`, together with `login_token_cache_path` /
+  `sso_token_cache_path`, importable from
+  `byteplussdkcore.auth.providers.cli_config_provider`).
+- For a credential object reused for a long time (e.g. a long-running
+  process), use `PersistentCLIConfigCredentialProvider`; later renewals are
+  written back as well, and `last_persist_error()` returns the latest write
+  failure.
+- The SDK never writes `config.json`; SSO role STS credentials are kept in
+  memory only.
+
+Common behaviour of both modes:
+
+- **Logout**: after the cache has been deleted the SDK never renews with the
+  in-memory `refresh_token`; STS credentials already obtained remain usable
+  until they expire.
+- **Refresh-token expiry**: when the server rejects the `refresh_token`
+  (e.g. `invalid_grant`) or refresh can no longer proceed, the SDK raises a
+  clear error instructing the user to run `bp login` (console-login) or
   `bp sso login` (SSO).
-- **Concurrency**: a per-process lock serializes refreshes so concurrent
-  callers share a single in-flight refresh.
+- **Concurrency**: a per-process lock serializes refreshes.
+
+```python
+from byteplussdkcore.auth.providers.cli_config_provider import refresh_cli_credentials
+
+result = refresh_cli_credentials()  # profile: profile_name > BYTEPLUS_PROFILE > config "current" > "default"; config_path is optional
+if result.persist_error is not None:
+    pass  # credentials are usable, the token cache was not updated
+print(result.credentials.ak)
+```
+
+### CLI-or-Default Credential Provider
+
+`CLIOrDefaultCredentialProvider` picks credentials the same way the `bp` CLI
+does for a command: use a CLI profile when one is selected, otherwise fall back
+to the default credential chain. The selection happens once, in the
+constructor.
+
+1. Constructor `profile_name` (whitespace stripped, non-empty): the profile must
+   exist in the config file, otherwise `RuntimeError` (`profile '<name>' not
+   found in config file.`).
+2. Otherwise the `current` field of the config file, then `BYTEPLUS_PROFILE`, then
+   `BYTEPLUS_CLI_PROFILE`. If that profile exists it is used; if it does not exist the
+   default chain is used (no error).
+3. A selected profile is resolved by `CLIConfigCredentialProvider` with the
+   profile name passed explicitly, so `BYTEPLUS_ACCESS_KEY` / `BYTEPLUS_SECRET_KEY` in the environment do not
+   override it.
+4. Without a selected profile: if `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS=true` a `RuntimeError` is raised;
+   otherwise `DefaultCredentialProvider` is used.
+
+- Config path priority: constructor `config_path` > `BYTEPLUS_CLI_CONFIG_FILE` > `~/.byteplus/config.json`
+- A missing, unreadable or malformed config file is treated as "no config":
+  the default chain is used, and an explicit `profile_name` raises because the
+  profile cannot be found. (The CLI ignores `--profile` in that case; the SDK
+  raises instead of silently using other credentials.)
+- Read-only attributes: `profile_name` (`None` when the default chain is used),
+  `source` (`explicit`, `current`, `env:BYTEPLUS_PROFILE`, `env:BYTEPLUS_CLI_PROFILE` or
+  `default-chain`) and `uses_default_chain`.
+- sso / console-login tokens are refreshed in memory only; this provider
+  writes no file. Use `refresh_cli_credentials` to write refreshed tokens back.
+
+```python
+import byteplussdkcore
+from byteplussdkcore.auth.providers import CLIOrDefaultCredentialProvider
+
+provider = CLIOrDefaultCredentialProvider()  # or profile_name="prod", config_path=...
+print(provider.profile_name, provider.source, provider.uses_default_chain)
+
+configuration = byteplussdkcore.Configuration()
+configuration.region = "ap-southeast-1"
+configuration.credential_provider = provider
+byteplussdkcore.Configuration.set_default(configuration)
+```
 
 ### ECS Role Credential Provider
 

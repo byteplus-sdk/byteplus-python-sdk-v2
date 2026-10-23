@@ -146,35 +146,17 @@ class ConsoleLoginCredentialProviderTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
-    def test_invalid_grant_reloads_disk_cache(self):
+    def test_invalid_grant_reports_relogin_without_retry(self):
         temp_dir = tempfile.mkdtemp()
         login_session = "sess-python-invalid-grant"
         cache_path = _cache_path(temp_dir, login_session)
 
         def on_request(form):
-            endpoint_url = "http://127.0.0.1:{}".format(server.server_port)
-            if form.get("refresh_token") == "old-refresh":
-                _write_cache(
-                    cache_path,
-                    _cache_payload(login_session, "OLD", "new-refresh", endpoint_url),
-                )
-                return 400, {
-                    "error": "invalid_grant",
-                    "error_description": "refresh token expired",
-                }
-            if form.get("refresh_token") == "new-refresh":
-                return 200, {
-                    "access_token": json.dumps({
-                        "access_key_id": "FALLBACKAK",
-                        "secret_access_key": "FALLBACKSK",
-                        "session_token": "FALLBACKTOKEN",
-                    }),
-                    "refresh_token": "rotated-refresh",
-                    "token_type": "urn:ietf:params:oauth:token-type:access_token_sts",
-                    "expires_in": 900,
-                    "scope": "Console:All:All",
-                }
-            self.fail("unexpected refresh_token: {}".format(form.get("refresh_token")))
+            self.assertEqual("old-refresh", form.get("refresh_token"))
+            return 400, {
+                "error": "invalid_grant",
+                "error_description": "refresh token expired",
+            }
 
         server = _start_token_server(on_request)
         try:
@@ -183,22 +165,21 @@ class ConsoleLoginCredentialProviderTest(unittest.TestCase):
                 cache_path,
                 _cache_payload(login_session, "OLD", "old-refresh", endpoint_url),
             )
+            with open(cache_path, "r") as f:
+                before = f.read()
 
             provider = ConsoleLoginCredentialProvider(
                 login_session=login_session,
                 cache_dir=temp_dir,
             )
-            value = provider.retrieve()
+            with self.assertRaises(RuntimeError) as ctx:
+                provider.retrieve()
 
-            self.assertEqual("FALLBACKAK", value.ak)
-            self.assertEqual("FALLBACKSK", value.sk)
-            self.assertEqual("FALLBACKTOKEN", value.session_token)
-            self.assertEqual(2, len(server.requests))
+            self.assertIn("invalid_grant", str(ctx.exception))
+            self.assertIn("bp login", str(ctx.exception))
+            self.assertEqual(1, len(server.requests))
             with open(cache_path, "r") as f:
-                disk = f.read()
-            self.assertIn('"refresh_token":"new-refresh"', disk)
-            self.assertNotIn("rotated-refresh", disk)
-            self.assertNotIn("FALLBACKAK", disk)
+                self.assertEqual(before, f.read())
         finally:
             server.shutdown()
             server.server_close()

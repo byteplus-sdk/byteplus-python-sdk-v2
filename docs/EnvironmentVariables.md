@@ -66,6 +66,8 @@ setx BYTEPLUS_SESSION_TOKEN your-session-token /M
 | `BYTEPLUS_CLI_CONFIG_FILE` | Config file path; defaults to `~/.byteplus/config.json` |
 | `BYTEPLUS_PROFILE` | Profile name to use |
 | `BYTEPLUS_LOGIN_CACHE_DIRECTORY` | Optional console-login cache directory; defaults to `<cli-config-dir>/login/cache` |
+| `BYTEPLUS_CLI_PROFILE` | Fallback profile name, read only by `CLIOrDefaultCredentialProvider` (after `BYTEPLUS_PROFILE`) |
+| `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS` | Set to `true` to make `CLIOrDefaultCredentialProvider` raise instead of falling back to the default credential chain when no CLI profile is selected |
 
 ### Default Credential Chain
 
@@ -83,6 +85,7 @@ When no credentials are explicitly configured, all four SDKs try the following p
 | CLI config file path | constructor arg > `BYTEPLUS_CLI_CONFIG_FILE` > `~/.byteplus/config.json` |
 | Profile | constructor arg > `BYTEPLUS_PROFILE` > `current` field in config > `default` |
 | Console-login cache directory | `BYTEPLUS_LOGIN_CACHE_DIRECTORY` > `<cli-config-dir>/login/cache` |
+| Profile (`CLIOrDefaultCredentialProvider`, same as the `bp` CLI) | constructor arg > `current` field in config > `BYTEPLUS_PROFILE` > `BYTEPLUS_CLI_PROFILE` > default credential chain (unless `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS=true`) |
 | ECS role name | constructor arg > `BYTEPLUS_ECS_METADATA` > IMDS auto-discovery |
 
 ### See Also
