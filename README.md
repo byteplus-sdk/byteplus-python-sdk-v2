@@ -1,5 +1,10 @@
 # byteplus SDK for Python
 
+> BytePlus unified Python SDK v2 (`byteplus-python-sdk-v2`, or the `byteplussdk-*` split packages), generated from OpenAPI. **New Python projects should use this package.** The legacy `byteplus-sdk-python` remains supported for existing integrations.
+>
+> - Install: `pip install byteplus-python-sdk-v2` (for a single service: `pip install byteplussdk-ecs`, see below)
+> - Official docs: [SDK Integration Guide (English)](./docs/0-Overview.md) | [中文](./docs/0-Overview-zh.md)
+
 ## ⚠️ 已知缺陷说明（历史版本）
 
 在 **byteplus-python-sdk-v2** 的部分历史版本（**3.0.1 ～ 3.0.23，含**）中，发现 SDK 内置的重试机制存在缺陷。

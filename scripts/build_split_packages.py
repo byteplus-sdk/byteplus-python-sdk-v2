@@ -22,6 +22,10 @@ ARTIFACT_SUFFIXES = (".whl", ".tar.gz")
 # 体积门禁（ECS 目标）：core + 单产品 wheel 合计 ≤ 15 MB
 SIZE_GATE_MODULES = ("byteplussdkcore", "byteplussdkecs")
 SIZE_GATE_LIMIT_BYTES = 15 * 1024 * 1024
+GITHUB_BLOB = "https://github.com/byteplus-sdk/byteplus-python-sdk-v2/blob/main"
+GITHUB_TREE = "https://github.com/byteplus-sdk/byteplus-python-sdk-v2/tree/main"
+CORE_MODULE = "byteplussdkcore"
+ARK_RUNTIME_MODULE = "byteplussdkarkruntime"
 
 
 def load_manifest():
@@ -253,17 +257,94 @@ def write_text(path, content):
     path.write_text(content, encoding="utf-8")
 
 
+def readme_links(module):
+    return """## Links / 链接
+
+- Source / 源码: [{module}]({tree}/{module})
+- SDK guide / 接入文档: [English]({blob}/docs/0-Overview.md) | [中文]({blob}/docs/0-Overview-zh.md)
+- More examples / 更多示例: [SDK Integration]({blob}/SDK_Integration.md) | [中文]({blob}/SDK_Integration_zh.md)
+- Issues: https://github.com/byteplus-sdk/byteplus-python-sdk-v2/issues
+""".format(module=module, tree=GITHUB_TREE, blob=GITHUB_BLOB)
+
+
+def product_readme(module, distribution, python_requires):
+    """生成 PyPI 包页使用的 README：定义、安装、用法入口与文档链接。"""
+    requirement = "Requires Python {0}. / 需要 Python {0}。".format(python_requires)
+    service = module[len(MODULE_PREFIX):]
+    if module == CORE_MODULE:
+        return """# {distribution}
+
+Core runtime of the unified BytePlus Python SDK v2: configuration, request signing, HTTP transport and retries, shared by every `byteplussdk-*` service distribution. Import package: `{module}`.
+
+BytePlus 统一 Python SDK v2 的核心运行时，负责配置、请求签名、HTTP 传输和重试，供所有 `byteplussdk-*` 服务分包共用。导入包：`{module}`。
+
+## Install / 安装
+
+It is installed automatically with any service distribution, for example:
+
+安装任一服务分包时会自动安装，例如：
+
+```sh
+pip install byteplussdk-ecs
+```
+
+{requirement}
+
+{links}""".format(distribution=distribution, module=module, requirement=requirement, links=readme_links(module))
+
+    if module == ARK_RUNTIME_MODULE:
+        return """# {distribution}
+
+BytePlus ModelArk Runtime SDK for Python: the client for model inference on BytePlus ModelArk, such as chat completions and embeddings. Import package: `{module}`.
+
+BytePlus ModelArk 模型推理的 Python 客户端，提供对话补全、向量化等能力。导入包：`{module}`。
+
+## Install / 安装
+
+```sh
+pip install {distribution}
+```
+
+{requirement}
+
+## Usage / 用法
+
+Configure `ARK_API_KEY` and call `byteplussdkarkruntime.Ark`. See the [repository README]({blob}/README.md#usage) and [SDK guide]({blob}/docs/0-Overview.md) for usage details.
+
+配置环境变量 `ARK_API_KEY` 后通过 `byteplussdkarkruntime.Ark` 调用，完整用法见[仓库说明]({blob}/README.md#usage)与[接入文档]({blob}/docs/0-Overview-zh.md)。
+
+{links}""".format(distribution=distribution, module=module, requirement=requirement, blob=GITHUB_BLOB, links=readme_links(module))
+
+    return """# {distribution}
+
+BytePlus {service} SDK for Python, a split distribution of the unified BytePlus Python SDK v2 (`byteplus-python-sdk-v2`). Import package: `{module}`.
+
+BytePlus {service} 服务的 Python SDK，是 BytePlus 统一 Python SDK v2（`byteplus-python-sdk-v2`）的分包。导入包：`{module}`。
+
+## Install / 安装
+
+```sh
+pip install {distribution}
+```
+
+{requirement} To install every service at once, use `pip install byteplus-python-sdk-v2`. / 一次安装全部服务：`pip install byteplus-python-sdk-v2`。
+
+## Usage / 用法
+
+Credentials can be configured via `byteplussdkcore.Configuration` or the `BYTEPLUS_ACCESS_KEY` and `BYTEPLUS_SECRET_KEY` environment variables. See the [Usage guide]({blob}/README.md#usage) for a complete example.
+
+通过 `byteplussdkcore.Configuration` 或环境变量 `BYTEPLUS_ACCESS_KEY`、`BYTEPLUS_SECRET_KEY` 配置凭证，完整示例见[使用说明]({blob}/README.md#usage)。
+
+{links}""".format(distribution=distribution, service=service, module=module, requirement=requirement, blob=GITHUB_BLOB, links=readme_links(module))
+
+
 def stage_product(module, version, manifest, graph, stage_dir):
     distribution = distribution_name(module, manifest)
     shutil.copytree(ROOT / module, stage_dir / module)
     shutil.copy2(ROOT / "LICENSE.txt", stage_dir / "LICENSE.txt")
     shutil.copy2(ROOT / "NOTICE.md", stage_dir / "NOTICE.md")
 
-    readme = """# {distribution}
-
-This distribution contains the `{module}` import package from the Byteplus
-Python SDK. Install `byteplus-python-sdk-v2` to install every service package.
-""".format(distribution=distribution, module=module)
+    readme = product_readme(module, distribution, python_requires_for(module, manifest))
     write_text(stage_dir / "README.md", readme)
     write_text(
         stage_dir / "pyproject.toml",
@@ -296,6 +377,11 @@ setup(
     author="byteplus-sdk",
     author_email="sdk@byteplus.com",
     url="https://github.com/byteplus-sdk/byteplus-python-sdk-v2",
+    project_urls={{
+        "Homepage": "https://github.com/byteplus-sdk/byteplus-python-sdk-v2",
+        "Repository": "https://github.com/byteplus-sdk/byteplus-python-sdk-v2",
+        "Documentation": "https://github.com/byteplus-sdk/byteplus-python-sdk-v2/tree/main/docs",
+    }},
     license="Apache License 2.0",
     license_files=("LICENSE.txt",),
     platforms="any",
@@ -308,7 +394,10 @@ setup(
 """.format(
         distribution=distribution,
         version=version,
-        description="Byteplus {} SDK for Python".format(module[len(MODULE_PREFIX):]),
+        description=(
+            "BytePlus {} SDK for Python — part of the unified BytePlus "
+            "Python SDK v2 (byteplus-python-sdk-v2)."
+        ).format(module[len(MODULE_PREFIX):]),
         module=module,
         module_prefix=module + ".*",
         requirements=requirements_for(module, version, manifest, graph),
