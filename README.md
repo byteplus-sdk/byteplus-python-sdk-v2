@@ -73,7 +73,7 @@ pip install byteplussdk-ecs
 Split packages keep the same Python import paths (e.g. `import byteplussdkecs`). For ModelArk runtime, install:
 
 ```sh
-pip install byteplus-ark-runtime
+pip install byteplussdk-arkruntime
 ```
 
 Install via [Setuptools](http://pypi.python.org/pypi/setuptools).
