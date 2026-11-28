@@ -1,5 +1,10 @@
 # byteplus SDK for Python
 
+> BytePlus unified Python SDK v2 (`byteplus-python-sdk-v2`, or the `byteplussdk-*` split packages), generated from OpenAPI. **New Python projects should use this package.** The legacy `byteplus-sdk-python` remains supported for existing integrations.
+>
+> - Install: `pip install byteplus-python-sdk-v2` (for a single service: `pip install byteplussdk-ecs`, see below)
+> - Official docs: [SDK Integration Guide (English)](./docs/0-Overview.md) | [中文](./docs/0-Overview-zh.md)
+
 ## ⚠️ 已知缺陷说明（历史版本）
 
 在 **byteplus-python-sdk-v2** 的部分历史版本（**3.0.1 ～ 3.0.23，含**）中，发现 SDK 内置的重试机制存在缺陷。
@@ -59,6 +64,18 @@ Install via pip
 pip install byteplus-python-sdk-v2
 ```
 
+`byteplus-python-sdk-v2` is the metapackage that installs all services. To install a single service on demand (for example ECS):
+
+```sh
+pip install byteplussdk-ecs
+```
+
+Split packages keep the same Python import paths (e.g. `import byteplussdkecs`). For ModelArk runtime, install:
+
+```sh
+pip install byteplussdk-arkruntime
+```
+
 Install via [Setuptools](http://pypi.python.org/pypi/setuptools).
 
 ```sh
@@ -69,16 +86,32 @@ python setup.py install --user
 
 ### Usage ###
 
-1：config Configuration
+Configure credentials via `byteplussdkcore.Configuration` (or the `BYTEPLUS_ACCESS_KEY` and `BYTEPLUS_SECRET_KEY` environment variables) and call any service API:
 
 ```python
+import byteplussdkcore
+import byteplussdkecs
+from byteplussdkcore.rest import ApiException
+
 configuration = byteplussdkcore.Configuration()
+configuration.ak = "Your AK"
+configuration.sk = "Your SK"
+configuration.region = "ap-southeast-1"
 configuration.client_side_validation = True
-configuration.schema = "http"
+configuration.scheme = "https"
 configuration.debug = False
 configuration.logger_file = "sdk.log"
 
 byteplussdkcore.Configuration.set_default(configuration)
+
+api_instance = byteplussdkecs.ECSApi()
+try:
+    resp = api_instance.describe_instances(
+        byteplussdkecs.DescribeInstancesRequest()
+    )
+    print(resp)
+except ApiException as e:
+    print("Exception when calling ECSApi->describe_instances: %s\n" % e)
 ```
 
 ## SDK Documentation
@@ -100,12 +133,13 @@ When calling APIs, it is recommended to integrate the SDK in your project. Using
 
 1. [Credentials](docs/1-Credentials.md) — AK/SK, STS, AssumeRole, OIDC, SAML, ECS Role, Default Chain
 2. [Endpoint Configuration](docs/2-Endpoint.md) — Custom Endpoint, RegionId, Automatic Resolution
-3. [Transport](docs/3-Transport.md) — HTTP Connection Pool, HTTPS Scheme, SSL Verification, HTTP(S) Proxy
-4. [Timeout](docs/4-Timeout.md) — Request Timeout Configuration
-5. [Retry](docs/5-Retry.md) — Retry Strategy, Backoff Strategy
-6. [Error Handling](docs/6-ErrorHandling.md) — Exception Handling
-7. [Debugging](docs/7-Debugging.md) — Debug Mode, Log Output
-8. [Environment Variables](docs/EnvironmentVariables.md) — Environment Variable Configuration
+3. [Transport](docs/3-Transport.md) — HTTP Connection Pool, HTTPS Scheme, SSL Verification
+4. [Proxy](docs/4-Proxy.md) — HTTP(S) Proxy Configuration
+5. [Timeout](docs/5-Timeout.md) — Request Timeout Configuration
+6. [Retry](docs/6-Retry.md) — Retry Strategy, Backoff Strategy
+7. [Error Handling](docs/7-ErrorHandling.md) — Exception Handling
+8. [Debugging](docs/8-Debugging.md) — Debug Mode, Log Output
+9. [Environment Variables](docs/EnvironmentVariables.md) — Environment Variable Configuration
 
 ## Security and privacy
 This project takes security seriously.
