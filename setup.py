@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from io import open
 
 from setuptools import setup
@@ -13,6 +14,18 @@ with open(os.path.join(ROOT, "split-packages.json")) as manifest_file:
 
 VERSION = os.environ.get("BYTEPLUS_SDK_BUILD_VERSION", MANIFEST["version"])
 PREFIX = "byteplussdk"
+GITHUB_BLOB = "https://github.com/byteplus-sdk/byteplus-python-sdk-v2/blob/main/"
+
+
+def pypi_long_description():
+    """PyPI 不解析 README 里的相对链接：改成指向 GitHub main 的绝对地址。"""
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as readme_file:
+        text = readme_file.read()
+    return re.sub(
+        r"\]\((?!https?://|mailto:|#)(?:\./)?([^)\s]+)\)",
+        lambda match: "](" + GITHUB_BLOB + match.group(1) + ")",
+        text,
+    )
 
 
 def _load_modules_state():
@@ -78,14 +91,23 @@ setup(
     version=VERSION,
     install_requires=[meta_requirement(module) for module in discover_modules()],
     packages=[],
-    description="Byteplus SDK for Python (all services)",
-    long_description=open(os.path.join(ROOT, "README.md"), encoding="utf-8").read(),
+    description=(
+        "BytePlus unified Python SDK v2 covering current cloud services. "
+        "New projects should use this package; the legacy byteplus-sdk-python "
+        "remains supported for existing integrations."
+    ),
+    long_description=pypi_long_description(),
     long_description_content_type="text/markdown",
     author="byteplus-sdk",
     author_email="sdk@byteplus.com",
     license="Apache License 2.0",
     platforms="any",
     url="https://github.com/byteplus-sdk/byteplus-python-sdk-v2",
+    project_urls={
+        "Homepage": "https://github.com/byteplus-sdk/byteplus-python-sdk-v2",
+        "Repository": "https://github.com/byteplus-sdk/byteplus-python-sdk-v2",
+        "Documentation": "https://github.com/byteplus-sdk/byteplus-python-sdk-v2/tree/main/docs",
+    },
     python_requires=MANIFEST["default_python_requires"],
     options={"bdist_wheel": {"universal": True}},
 )

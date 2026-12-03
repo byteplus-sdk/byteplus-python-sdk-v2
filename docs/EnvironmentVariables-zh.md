@@ -71,6 +71,8 @@ setx BYTEPLUS_SESSION_TOKEN your-session-token /M
 |---|---|
 | `BYTEPLUS_CLI_CONFIG_FILE` | 配置文件路径，默认 `~/.byteplus/config.json` |
 | `BYTEPLUS_PROFILE` | 使用的 profile 名 |
+| `BYTEPLUS_CLI_PROFILE` | 备选 profile 名，仅 `CLIOrDefaultCredentialProvider` 读取（位于 `BYTEPLUS_PROFILE` 之后） |
+| `BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS` | 设为 `true` 时，`CLIOrDefaultCredentialProvider` 在未选中 CLI profile 时报错，而不是回落到默认凭证链 |
 
 #### 历史兼容变量（`BYTEPLUS_*`）
 
@@ -100,6 +102,7 @@ setx BYTEPLUS_SESSION_TOKEN your-session-token /M
 |---|---|
 | CLI 配置文件路径 | 构造参数 > `BYTEPLUS_CLI_CONFIG_FILE` > `~/.byteplus/config.json` |
 | Profile | 构造参数 > `BYTEPLUS_PROFILE` > `BYTEPLUS_PROFILE`（仅 Go/PHP）> 配置中的 `current` > `default` |
+| Profile（`CLIOrDefaultCredentialProvider`，与 `bp` CLI 一致） | 构造参数 > 配置中的 `current` > `BYTEPLUS_PROFILE` > `BYTEPLUS_CLI_PROFILE` > 默认凭证链（`BYTEPLUS_DISABLE_DEFAULT_CREDENTIALS=true` 时报错） |
 | ECS Role 名称 | 构造参数 > `BYTEPLUS_ECS_METADATA` > IMDS 自动探测 |
 
 ### 相关文档
