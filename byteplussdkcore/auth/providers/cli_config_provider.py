@@ -1,6 +1,6 @@
 # coding=utf-8
 import calendar
-import hashlib
+import io
 import json
 import os
 import threading
@@ -10,6 +10,19 @@ import dateutil.parser
 import six
 
 from .provider import Provider, CredentialValue
+from .token_cache_store import (
+    _login_cache_filename,
+    _persist_refreshed_token,
+    _split_json_object,
+    _token_cache_filename,
+)
+# Re-exported for bp login / logout style callers (defined in token_cache_store).
+from .token_cache_store import (  # noqa: F401
+    login_token_cache_path,
+    remove_token_cache_file,
+    save_token_cache_file,
+    sso_token_cache_path,
+)
 
 _DEFAULT_REGION = "ap-southeast-1"
 _OAUTH_BASE_URL_TEMPLATE = "https://cloudidentity-oauth.{}.bytepluses.com"
@@ -21,14 +34,40 @@ _HTTP_RETRY_INTERVAL = 1
 _LOGIN_CACHE_DIRECTORY_ENV = "BYTEPLUS_LOGIN_CACHE_DIRECTORY"
 _DEFAULT_CONSOLE_LOGIN_ENDPOINT = "https://signin.byteplus.com"
 _CONSOLE_LOGIN_TOKEN_PATH = "/authorize/oauth/token"
+# Fields compared before writing back to detect that another process has
+# refreshed or re-logged in since this refresh started.
+_CONSOLE_LOGIN_BASELINE_KEYS = (
+    "login_session", "client_id", "endpoint_url",
+    "access_token", "refresh_token", "issued_at", "expires_in",
+)
+_SSO_BASELINE_KEYS = (
+    "start_url", "session_name", "client_id", "client_secret",
+    "access_token", "refresh_token", "expires_at",
+)
+
+# Profile modes that assume an IAM role via STS AssumeRole. "iamrole" is the
+# canonical name; "ramrolearn" is the legacy name, still accepted for
+# compatibility with identical behavior. Matched after strip() + lower().
+_IAM_ROLE_MODES = ("iamrole", "ramrolearn")
 
 
 class CLIConfigCredentialProvider(Provider):
+    """Resolves credentials from a bp CLI profile.
+
+    For sso / console-login modes the token cache is re-read from disk on every
+    renewal and refreshed tokens are kept in memory only; no file is written.
+    Use PersistentCLIConfigCredentialProvider or refresh_cli_credentials to
+    write refreshed tokens back to the shared token cache.
+    """
+
     PROVIDER_NAME = "CLIConfigCredentialProvider"
 
     def __init__(self, profile_name=None, config_path=None):
         self._profile_name = profile_name
         self._config_path = config_path
+        # When True, sso / console-login refreshes are written back to the
+        # token cache per the shared cache protocol (token_cache_store.py).
+        self._persist = False
         self._delegate = None
         self._static_cred = None
         self._initialized = False
@@ -42,7 +81,7 @@ class CLIConfigCredentialProvider(Provider):
 
         if mode in ("ak", ""):
             self._static_cred = self._read_ak_mode(profile, profile_name)
-        elif mode == "ramrolearn":
+        elif mode in _IAM_ROLE_MODES:
             self._static_cred = None
             self._delegate = self._create_ram_role_arn_delegate(profile, profile_name)
         elif mode == "oidc":
@@ -129,6 +168,21 @@ class CLIConfigCredentialProvider(Provider):
             return self._delegate.get_credentials()
         return self._static_cred
 
+    def last_persist_error(self):
+        """Return why the latest renewal failed to write the token cache.
+
+        None when the write succeeded or was skipped (another process is
+        writing, the cache was deleted or already updated), when persistence is
+        disabled, or for modes other than sso / console-login.
+        """
+        return self._last_outcome().persist_error
+
+    def _last_outcome(self):
+        delegate = self._delegate
+        if isinstance(delegate, (ConsoleLoginCredentialProvider, SsoCredentialProvider)):
+            return delegate._last_outcome()
+        return _RefreshOutcome()
+
     def _read_ak_mode(self, profile, profile_name):
         ak = profile.get("access-key", "").strip()
         sk = profile.get("secret-key", "").strip()
@@ -159,19 +213,19 @@ class CLIConfigCredentialProvider(Provider):
 
         if not ak or not sk:
             raise RuntimeError(
-                "{}: profile '{}' mode is RamRoleArn but access-key/secret-key is not set.".format(
+                "{}: profile '{}' mode is iamrole but access-key/secret-key is not set.".format(
                     self.PROVIDER_NAME, profile_name
                 )
             )
         if not role_name:
             raise RuntimeError(
-                "{}: profile '{}' mode is RamRoleArn but role-name is not set.".format(
+                "{}: profile '{}' mode is iamrole but role-name is not set.".format(
                     self.PROVIDER_NAME, profile_name
                 )
             )
         if not account_id:
             raise RuntimeError(
-                "{}: profile '{}' mode is RamRoleArn but account-id is not set.".format(
+                "{}: profile '{}' mode is iamrole but account-id is not set.".format(
                     self.PROVIDER_NAME, profile_name
                 )
             )
@@ -245,6 +299,7 @@ class CLIConfigCredentialProvider(Provider):
         return ConsoleLoginCredentialProvider(
             login_session=login_session,
             cache_dir=cache_dir,
+            persist=self._persist,
         )
 
     def _create_sso_delegate(self, profile, profile_name, config):
@@ -306,7 +361,79 @@ class CLIConfigCredentialProvider(Provider):
             account_id=account_id,
             role_name=role_name,
             cache_dir=cache_dir,
+            persist=self._persist,
         )
+
+
+class PersistentCLIConfigCredentialProvider(CLIConfigCredentialProvider):
+    """Same as CLIConfigCredentialProvider, but sso / console-login refreshes
+    are written back to the token cache per the shared cache protocol.
+
+    Suited to callers that reuse one credential object for a long time: both
+    the first retrieval and later renewals write back, so other processes
+    (including bp) reuse the refreshed token. Write failures never affect the
+    returned credentials; inspect them with last_persist_error().
+    """
+
+    def __init__(self, profile_name=None, config_path=None):
+        super(PersistentCLIConfigCredentialProvider, self).__init__(
+            profile_name=profile_name, config_path=config_path
+        )
+        self._persist = True
+
+
+class CLIRefreshResult(object):
+    """Result of refresh_cli_credentials.
+
+    - credentials: usable CredentialValue.
+    - refreshed: True when an OAuth refresh was performed; False when the
+      cached token was still valid or the mode does not use a token cache.
+    - persisted: True when the refreshed token was written back to the cache.
+    - persist_error: why the write failed (e.g. directory not writable, disk
+      full). The credentials are still valid. None when written, or when the
+      write was skipped because another process is writing, the cache was
+      deleted by logout or already updated by another process.
+    """
+
+    def __init__(self, credentials, refreshed=False, persisted=False, persist_error=None):
+        self.credentials = credentials
+        self.refreshed = refreshed
+        self.persisted = persisted
+        self.persist_error = persist_error
+
+
+def refresh_cli_credentials(profile_name=None, config_path=None):
+    """Resolve the credentials of a bp CLI profile and persist token refreshes.
+
+    For console-login and sso modes an expired access_token is refreshed with
+    the cached refresh_token and written back to the token cache per the shared
+    cache protocol (token_cache_store.py), so bp and other processes reuse it.
+    Other modes do not use a token cache and return credentials directly.
+
+    profile_name and config_path have the same meaning as in
+    CLIConfigCredentialProvider, whose default behaviour only refreshes in
+    memory. Raises RuntimeError when credentials cannot be resolved.
+    """
+    provider = PersistentCLIConfigCredentialProvider(
+        profile_name=profile_name, config_path=config_path
+    )
+    credentials = provider.get_credentials()
+    outcome = provider._last_outcome()
+    return CLIRefreshResult(
+        credentials,
+        refreshed=outcome.refreshed,
+        persisted=outcome.persisted,
+        persist_error=outcome.persist_error,
+    )
+
+
+class _RefreshOutcome(object):
+    """Refresh / write-back result of the latest renewal."""
+
+    def __init__(self):
+        self.refreshed = False
+        self.persisted = False
+        self.persist_error = None
 
 
 def _unix_timestamp_to_epoch(ts):
@@ -318,13 +445,6 @@ def _unix_timestamp_to_epoch(ts):
         return ts / 1e3
     else:
         return float(ts)
-
-
-def _token_cache_filename(start_url, session_name):
-    payload = json.dumps({"start_url": start_url, "session_name": session_name},
-                         separators=(',', ':'), sort_keys=False)
-    digest = hashlib.sha1(payload.encode("utf-8")).hexdigest()
-    return "{}.json".format(digest)
 
 
 def _parse_rfc3339(value):
@@ -344,10 +464,6 @@ def _rfc3339_to_epoch(value):
         utc_dt = exp_dt - exp_dt.utcoffset()
         return calendar.timegm(utc_dt.timetuple())
     return calendar.timegm(exp_dt.timetuple())
-
-
-def _login_cache_filename(login_session):
-    return "{}.json".format(hashlib.sha1(login_session.encode("utf-8")).hexdigest())
 
 
 def _console_login_cache_expiration(token_cache, cache_path, provider_name):
@@ -429,18 +545,24 @@ def _parse_console_login_access_token(access_token, cache_path, provider_name):
 class ConsoleLoginCredentialProvider(Provider):
     """Reads and refreshes STS credentials for the CLI 'bp login' flow.
 
-    The SDK reads disk only on bootstrap and on the invalid_grant fallback. It
-    never writes the login cache; byteplus-cli remains the sole cache writer.
+    The login cache is re-read from disk on every renewal, so tokens refreshed
+    and written back by bp or other processes are reused, and a cache deleted
+    by 'bp logout' is never renewed with an in-memory refresh_token. When the
+    cached access_token is near expiry it is refreshed with the cached
+    refresh_token. By default the result is kept in memory only; with
+    persist=True it is written back per the shared cache protocol
+    (token_cache_store.py). Write failures never affect the credentials.
     """
 
     PROVIDER_NAME = "ConsoleLoginCredentialProvider"
 
-    def __init__(self, login_session, cache_dir):
+    def __init__(self, login_session, cache_dir, persist=False):
         self._login_session = login_session
         self._cache_dir = cache_dir
+        self._persist = persist
+        self._outcome = _RefreshOutcome()
         self._credentials = None
         self._expiration = None
-        self._cache = None
         self._lock = threading.Lock()
 
     def retrieve(self):
@@ -462,66 +584,32 @@ class ConsoleLoginCredentialProvider(Provider):
         self.refresh()
         return self._credentials
 
-    def _do_refresh(self):
-        if self._cache is None:
-            self._cache = self._load_cache_from_disk()
+    def _last_outcome(self):
+        with self._lock:
+            return self._outcome
 
-        cache_path = os.path.join(
+    def _cache_path(self):
+        return os.path.join(
             self._cache_dir, _login_cache_filename(self._login_session)
         )
 
-        if self._try_apply_from_cache(self._cache, cache_path):
+    def _do_refresh(self):
+        self._outcome = _RefreshOutcome()
+        cache_path = self._cache_path()
+        cache, raw = self._load_cache_from_disk()
+
+        if self._try_apply_from_cache(cache, cache_path):
             return
 
-        try:
-            self._refresh_with_oauth(self._cache, cache_path)
-            return
-        except _ConsoleLoginInvalidGrantError as exc:
-            invalid_grant_exc = exc
-
-        try:
-            disk_cache = self._load_cache_from_disk()
-        except (RuntimeError, IOError, OSError) as e:
-            raise RuntimeError(
-                "{}: failed to reload console-login cache from disk; "
-                "please run 'bp login' to re-authenticate. "
-                "underlying error: {}".format(self.PROVIDER_NAME, e)
-            )
-
-        disk_rt = disk_cache.get("refresh_token")
-        if not (isinstance(disk_rt, six.string_types) and disk_rt.strip()):
-            raise RuntimeError(
-                "{}: console-login refresh token rejected and disk cache lacks "
-                "refresh_token; please run 'bp login' to re-authenticate.".format(
-                    self.PROVIDER_NAME
-                )
-            )
-        if disk_cache.get("refresh_token") == self._cache.get("refresh_token"):
-            raise RuntimeError(
-                "{}: console-login refresh token rejected by signin service "
-                "(disk cache has the same RT); please run 'bp login' to "
-                "re-authenticate. underlying error: {}".format(
-                    self.PROVIDER_NAME, invalid_grant_exc
-                )
-            )
-
-        self._cache = disk_cache
-        if self._try_apply_from_cache(self._cache, cache_path):
-            return
-        try:
-            self._refresh_with_oauth(self._cache, cache_path)
-        except _ConsoleLoginInvalidGrantError as exc2:
-            raise RuntimeError(
-                "{}: console-login refresh token rejected; reloaded disk cache "
-                "but new RT also failed; please run 'bp login'. underlying error: {}".format(
-                    self.PROVIDER_NAME, exc2
-                )
+        patch = self._refresh_with_oauth(cache, cache_path)
+        self._outcome.refreshed = True
+        if self._persist:
+            self._outcome.persisted, self._outcome.persist_error = _persist_refreshed_token(
+                cache_path, raw, _CONSOLE_LOGIN_BASELINE_KEYS, patch, self.PROVIDER_NAME
             )
 
     def _load_cache_from_disk(self):
-        cache_path = os.path.join(
-            self._cache_dir, _login_cache_filename(self._login_session)
-        )
+        cache_path = self._cache_path()
         if not os.path.isfile(cache_path):
             raise RuntimeError(
                 "{}: console-login token cache file '{}' does not exist; "
@@ -530,16 +618,14 @@ class ConsoleLoginCredentialProvider(Provider):
                 )
             )
         try:
-            with open(cache_path, 'r') as f:
-                try:
-                    return json.load(f)
-                except ValueError as e:
-                    raise RuntimeError(
-                        "{}: failed to parse console-login token cache '{}': {}; "
-                        "please run 'bp login' to re-authenticate.".format(
-                            self.PROVIDER_NAME, cache_path, e
-                        )
-                    )
+            return _read_token_cache(cache_path)
+        except ValueError as e:
+            raise RuntimeError(
+                "{}: failed to parse console-login token cache '{}': {}; "
+                "please run 'bp login' to re-authenticate.".format(
+                    self.PROVIDER_NAME, cache_path, e
+                )
+            )
         except (IOError, OSError) as e:
             raise RuntimeError(
                 "{}: failed to read console-login token cache '{}': {}; "
@@ -596,6 +682,8 @@ class ConsoleLoginCredentialProvider(Provider):
         raw_scope = cache.get("scope")
         scope = raw_scope.strip() if isinstance(raw_scope, six.string_types) else ""
         url = "{}{}".format(endpoint.rstrip("/"), _CONSOLE_LOGIN_TOKEN_PATH)
+        # issued_at is the time the request was sent, matching bp CLI.
+        issued_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         body = {
             "grant_type": "refresh_token",
             "client_id": client_id,
@@ -635,8 +723,10 @@ class ConsoleLoginCredentialProvider(Provider):
             except ValueError:
                 pass
             if e.code == 400 and err_code == "invalid_grant":
-                raise _ConsoleLoginInvalidGrantError(
-                    "console-login refresh_token rejected (invalid_grant): {}".format(err_body)
+                raise RuntimeError(
+                    "{}: console-login refresh token has been rejected by signin service "
+                    "(invalid_grant); please run 'bp login' to re-authenticate. "
+                    "underlying error: {}".format(self.PROVIDER_NAME, err_body)
                 )
             raise RuntimeError(
                 "{}: console-login refresh failed with HTTP {}: {}".format(
@@ -680,44 +770,70 @@ class ConsoleLoginCredentialProvider(Provider):
                 )
             )
 
-        cache["access_token"] = new_access
-        raw_new_rt = payload.get("refresh_token")
-        new_rt = raw_new_rt.strip() if isinstance(raw_new_rt, six.string_types) else ""
-        if new_rt:
-            cache["refresh_token"] = new_rt
-        raw_id = payload.get("id_token")
-        new_id = raw_id.strip() if isinstance(raw_id, six.string_types) else ""
-        if new_id:
-            cache["id_token"] = new_id
-        raw_token_type = payload.get("token_type")
-        if isinstance(raw_token_type, six.string_types) and raw_token_type.strip():
-            cache["token_type"] = raw_token_type
-        cache["issued_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        cache["expires_in"] = new_expires
+        # patch maps keys to raw JSON value text (see token_cache_store.py).
+        patch = {
+            "access_token": _console_login_access_token_json(new_access),
+            "issued_at": json.dumps(issued_at),
+            "expires_in": json.dumps(new_expires),
+        }
+        # refresh_token and the other fields are only updated when the server
+        # returns a new value (aligned with bp CLI).
+        for key in ("refresh_token", "token_type", "id_token", "scope"):
+            raw_value = payload.get(key)
+            if isinstance(raw_value, six.string_types) and raw_value.strip():
+                patch[key] = json.dumps(raw_value)
 
-        if not self._try_apply_from_cache(cache, cache_path):
+        updated = dict(cache)
+        updated.update(
+            access_token=new_access, issued_at=issued_at, expires_in=new_expires
+        )
+        if not self._try_apply_from_cache(updated, cache_path):
             raise RuntimeError(
                 "{}: console-login refresh succeeded but the new access_token "
                 "could not be parsed into STS credentials".format(self.PROVIDER_NAME)
             )
+        return patch
 
 
-class _ConsoleLoginInvalidGrantError(Exception):
-    """Sentinel raised when the signin OAuth endpoint returns invalid_grant."""
+def _console_login_access_token_json(access_token):
+    """Store access_token like bp CLI: verbatim when the value itself is JSON,
+    otherwise as a JSON string."""
+    try:
+        json.loads(access_token)
+        return access_token
+    except ValueError:
+        return json.dumps(access_token)
+
+
+def _read_token_cache(path):
+    """Read a token cache file; returns (dict, raw) where raw maps each key to
+    its verbatim JSON value text (used for write-back). Raises IOError/OSError
+    on read errors and ValueError if the content is not a JSON object."""
+    with io.open(path, "r", encoding="utf-8") as f:
+        text = f.read()
+    cache = json.loads(text)
+    if not isinstance(cache, dict):
+        raise ValueError("content is not a JSON object")
+    return cache, _split_json_object(text)
 
 
 class SsoCredentialProvider(Provider):
     """Obtains temporary credentials via the BytePlus SSO flow.
 
-    The SDK reads the SSO token cache from disk only to bootstrap its
-    in-memory state. Refreshing OAuth tokens mutates that in-memory state and
-    never writes the cache file; bp cli remains the single writer.
+    The SSO token cache is re-read from disk on every renewal, so tokens
+    refreshed and written back by bp or other processes are reused, and a cache
+    deleted by 'bp sso logout' is never renewed with an in-memory
+    refresh_token. When the cached access_token is near expiry it is refreshed
+    with the cached refresh_token; by default only in memory, with
+    persist=True it is written back per the shared cache protocol
+    (token_cache_store.py) before Portal GetRoleCredentials is called. Role
+    STS credentials are kept in memory only.
     """
 
     PROVIDER_NAME = "SsoCredentialProvider"
 
     def __init__(self, profile, start_url, session_name, region,
-                 account_id, role_name, cache_dir):
+                 account_id, role_name, cache_dir, persist=False):
         self._profile = profile
         self._start_url = start_url
         self._session_name = session_name
@@ -725,10 +841,11 @@ class SsoCredentialProvider(Provider):
         self._account_id = account_id
         self._role_name = role_name
         self._cache_dir = cache_dir
+        self._persist = persist
+        self._outcome = _RefreshOutcome()
 
         self._credentials = None
         self._expiration = None
-        self._cache = None
         self._lock = threading.Lock()
 
     def retrieve(self):
@@ -750,7 +867,12 @@ class SsoCredentialProvider(Provider):
         self.refresh()
         return self._credentials
 
+    def _last_outcome(self):
+        with self._lock:
+            return self._outcome
+
     def _do_refresh(self):
+        self._outcome = _RefreshOutcome()
         cred = self._try_cached_sts_credentials()
         if cred is not None:
             self._credentials = cred
@@ -760,34 +882,9 @@ class SsoCredentialProvider(Provider):
             self._cache_dir,
             _token_cache_filename(self._start_url, self._session_name),
         )
+        cache, raw = self._load_token_cache(token_path)
 
-        if self._cache is None:
-            if not os.path.isfile(token_path):
-                raise RuntimeError(
-                    "{}: SSO token cache file not found at '{}'; "
-                    "please run 'bp sso login' to re-authenticate.".format(
-                        self.PROVIDER_NAME, token_path
-                    )
-                )
-            try:
-                with open(token_path, 'r') as f:
-                    self._cache = json.load(f)
-            except ValueError as e:
-                raise RuntimeError(
-                    "{}: failed to parse SSO token cache '{}': {}; "
-                    "please run 'bp sso login' to re-authenticate.".format(
-                        self.PROVIDER_NAME, token_path, e
-                    )
-                )
-            except (IOError, OSError) as e:
-                raise RuntimeError(
-                    "{}: failed to read SSO token cache '{}': {}; "
-                    "please run 'bp sso login' to re-authenticate.".format(
-                        self.PROVIDER_NAME, token_path, e
-                    )
-                )
-
-        raw_access_token = self._cache.get("access_token")
+        raw_access_token = cache.get("access_token")
         access_token = raw_access_token.strip() if isinstance(raw_access_token, six.string_types) else ""
         if not access_token:
             raise RuntimeError(
@@ -797,13 +894,14 @@ class SsoCredentialProvider(Provider):
                 )
             )
 
-        raw_expires_at = self._cache.get("expires_at")
+        raw_expires_at = cache.get("expires_at")
         expires_at = raw_expires_at.strip() if isinstance(raw_expires_at, six.string_types) else ""
         token_expired = False
         if expires_at:
             try:
                 exp_epoch = _rfc3339_to_epoch(expires_at)
-                token_expired = time.time() > exp_epoch
+                # 60-second safety buffer, matching the console-login provider.
+                token_expired = time.time() >= exp_epoch - 60
             except ValueError as e:
                 raise RuntimeError(
                     "{}: failed to parse expires_at in '{}': {}; "
@@ -813,9 +911,39 @@ class SsoCredentialProvider(Provider):
                 )
 
         if token_expired:
-            access_token = self._refresh_access_token(token_path)
+            access_token, patch = self._refresh_access_token(cache, token_path)
+            self._outcome.refreshed = True
+            if self._persist:
+                self._outcome.persisted, self._outcome.persist_error = _persist_refreshed_token(
+                    token_path, raw, _SSO_BASELINE_KEYS, patch, self.PROVIDER_NAME
+                )
 
         self._fetch_role_credentials(access_token)
+
+    def _load_token_cache(self, token_path):
+        if not os.path.isfile(token_path):
+            raise RuntimeError(
+                "{}: SSO token cache file not found at '{}'; "
+                "please run 'bp sso login' to re-authenticate.".format(
+                    self.PROVIDER_NAME, token_path
+                )
+            )
+        try:
+            return _read_token_cache(token_path)
+        except ValueError as e:
+            raise RuntimeError(
+                "{}: failed to parse SSO token cache '{}': {}; "
+                "please run 'bp sso login' to re-authenticate.".format(
+                    self.PROVIDER_NAME, token_path, e
+                )
+            )
+        except (IOError, OSError) as e:
+            raise RuntimeError(
+                "{}: failed to read SSO token cache '{}': {}; "
+                "please run 'bp sso login' to re-authenticate.".format(
+                    self.PROVIDER_NAME, token_path, e
+                )
+            )
 
     def _try_cached_sts_credentials(self):
         sts_expiration = self._profile.get("sts-expiration", 0)
@@ -841,10 +969,12 @@ class SsoCredentialProvider(Provider):
             provider_name=self.PROVIDER_NAME,
         )
 
-    def _refresh_access_token(self, token_path):
+    def _refresh_access_token(self, token_cache, token_path):
+        """Refresh the OAuth access token. Returns (access_token, patch) where
+        patch maps the fields to update (access_token, expires_at and
+        refresh_token when returned) to raw JSON value text."""
         from byteplussdkcore.endpoint.validation import validate_region
         validate_region(self._region)
-        token_cache = self._cache
         raw_refresh_token = token_cache.get("refresh_token")
         refresh_token = raw_refresh_token.strip() if isinstance(raw_refresh_token, six.string_types) else ""
         if not refresh_token:
@@ -961,17 +1091,17 @@ class SsoCredentialProvider(Provider):
                 )
             )
 
-        token_cache["access_token"] = new_access_token
+        patch = {
+            "access_token": json.dumps(new_access_token),
+            "expires_at": json.dumps(time.strftime(
+                "%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + expires_in)
+            )),
+        }
         raw_new_refresh = resp_data.get("refresh_token")
         new_refresh = raw_new_refresh.strip() if isinstance(raw_new_refresh, six.string_types) else ""
         if new_refresh:
-            token_cache["refresh_token"] = new_refresh
-        token_cache["expires_at"] = time.strftime(
-            "%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + expires_in)
-        )
-
-        # SDK never writes the SSO cache file; bp cli remains the single writer.
-        return new_access_token
+            patch["refresh_token"] = json.dumps(new_refresh)
+        return new_access_token, patch
 
     def _fetch_role_credentials(self, access_token):
         from byteplussdkcore.endpoint.validation import validate_region
