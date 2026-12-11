@@ -42,6 +42,7 @@ class TemplateListForCreateTemplateV2Input(object):
         'format': 'str',
         'original_text': 'str',
         'page_dto_list': 'list[PageDTOListForCreateTemplateV2Input]',
+        'send_country': 'str',
         'service_no': 'str',
         'sub_account_id': 'str',
         'template_button_list': 'list[TemplateButtonListForCreateTemplateV2Input]',
@@ -62,6 +63,7 @@ class TemplateListForCreateTemplateV2Input(object):
         'format': 'Format',
         'original_text': 'OriginalText',
         'page_dto_list': 'PageDTOList',
+        'send_country': 'SendCountry',
         'service_no': 'ServiceNo',
         'sub_account_id': 'SubAccountId',
         'template_button_list': 'TemplateButtonList',
@@ -72,7 +74,7 @@ class TemplateListForCreateTemplateV2Input(object):
         'whatsapp_catagory': 'WhatsappCatagory'
     }
 
-    def __init__(self, audit_status=None, background=None, card_button_type=None, card_header_type=None, carousel_body=None, fallback_link=None, format=None, original_text=None, page_dto_list=None, service_no=None, sub_account_id=None, template_button_list=None, template_type=None, usage=None, variables_dto_list=None, vendors=None, whatsapp_catagory=None, _configuration=None):  # noqa: E501
+    def __init__(self, audit_status=None, background=None, card_button_type=None, card_header_type=None, carousel_body=None, fallback_link=None, format=None, original_text=None, page_dto_list=None, send_country=None, service_no=None, sub_account_id=None, template_button_list=None, template_type=None, usage=None, variables_dto_list=None, vendors=None, whatsapp_catagory=None, _configuration=None):  # noqa: E501
         """TemplateListForCreateTemplateV2Input - a model defined in Swagger"""  # noqa: E501
         if _configuration is None:
             _configuration = Configuration()
@@ -87,6 +89,7 @@ class TemplateListForCreateTemplateV2Input(object):
         self._format = None
         self._original_text = None
         self._page_dto_list = None
+        self._send_country = None
         self._service_no = None
         self._sub_account_id = None
         self._template_button_list = None
@@ -115,6 +118,8 @@ class TemplateListForCreateTemplateV2Input(object):
             self.original_text = original_text
         if page_dto_list is not None:
             self.page_dto_list = page_dto_list
+        if send_country is not None:
+            self.send_country = send_country
         if service_no is not None:
             self.service_no = service_no
         if sub_account_id is not None:
@@ -320,6 +325,27 @@ class TemplateListForCreateTemplateV2Input(object):
         """
 
         self._page_dto_list = page_dto_list
+
+    @property
+    def send_country(self):
+        """Gets the send_country of this TemplateListForCreateTemplateV2Input.  # noqa: E501
+
+
+        :return: The send_country of this TemplateListForCreateTemplateV2Input.  # noqa: E501
+        :rtype: str
+        """
+        return self._send_country
+
+    @send_country.setter
+    def send_country(self, send_country):
+        """Sets the send_country of this TemplateListForCreateTemplateV2Input.
+
+
+        :param send_country: The send_country of this TemplateListForCreateTemplateV2Input.  # noqa: E501
+        :type: str
+        """
+
+        self._send_country = send_country
 
     @property
     def service_no(self):
