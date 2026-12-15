@@ -169,6 +169,7 @@ default_endpoint = {
     'vs': ServiceEndpointInfo('vs', True, False),
     'aidap': ServiceEndpointInfo('aidap', False, False),
     'mse': ServiceEndpointInfo('mse', False, False),
+    'audio_drama': ServiceEndpointInfo('audio_drama', False, False),
 }
 
 
