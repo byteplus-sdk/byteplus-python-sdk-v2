@@ -35,9 +35,18 @@ class ExtendAttrsForGetTemplateV2Output(object):
     swagger_types = {
         'coupon_code': 'str',
         'create_from': 'str',
+        'description': 'str',
+        'end_time': 'str',
+        'label': 'str',
+        'latitude': 'str',
+        'longitude': 'str',
         'phone_number': 'str',
         'phone_type': 'str',
+        'postback': 'str',
+        'start_time': 'str',
         'terminal_open_type': 'str',
+        'title': 'str',
+        'utc_offset': 'str',
         'variable': 'str',
         'website_url': 'str',
         'website_url_type': 'str'
@@ -46,15 +55,24 @@ class ExtendAttrsForGetTemplateV2Output(object):
     attribute_map = {
         'coupon_code': 'CouponCode',
         'create_from': 'CreateFrom',
+        'description': 'Description',
+        'end_time': 'EndTime',
+        'label': 'Label',
+        'latitude': 'Latitude',
+        'longitude': 'Longitude',
         'phone_number': 'PhoneNumber',
         'phone_type': 'PhoneType',
+        'postback': 'Postback',
+        'start_time': 'StartTime',
         'terminal_open_type': 'TerminalOpenType',
+        'title': 'Title',
+        'utc_offset': 'UtcOffset',
         'variable': 'Variable',
         'website_url': 'WebsiteUrl',
         'website_url_type': 'WebsiteUrlType'
     }
 
-    def __init__(self, coupon_code=None, create_from=None, phone_number=None, phone_type=None, terminal_open_type=None, variable=None, website_url=None, website_url_type=None, _configuration=None):  # noqa: E501
+    def __init__(self, coupon_code=None, create_from=None, description=None, end_time=None, label=None, latitude=None, longitude=None, phone_number=None, phone_type=None, postback=None, start_time=None, terminal_open_type=None, title=None, utc_offset=None, variable=None, website_url=None, website_url_type=None, _configuration=None):  # noqa: E501
         """ExtendAttrsForGetTemplateV2Output - a model defined in Swagger"""  # noqa: E501
         if _configuration is None:
             _configuration = Configuration()
@@ -62,9 +80,18 @@ class ExtendAttrsForGetTemplateV2Output(object):
 
         self._coupon_code = None
         self._create_from = None
+        self._description = None
+        self._end_time = None
+        self._label = None
+        self._latitude = None
+        self._longitude = None
         self._phone_number = None
         self._phone_type = None
+        self._postback = None
+        self._start_time = None
         self._terminal_open_type = None
+        self._title = None
+        self._utc_offset = None
         self._variable = None
         self._website_url = None
         self._website_url_type = None
@@ -74,12 +101,30 @@ class ExtendAttrsForGetTemplateV2Output(object):
             self.coupon_code = coupon_code
         if create_from is not None:
             self.create_from = create_from
+        if description is not None:
+            self.description = description
+        if end_time is not None:
+            self.end_time = end_time
+        if label is not None:
+            self.label = label
+        if latitude is not None:
+            self.latitude = latitude
+        if longitude is not None:
+            self.longitude = longitude
         if phone_number is not None:
             self.phone_number = phone_number
         if phone_type is not None:
             self.phone_type = phone_type
+        if postback is not None:
+            self.postback = postback
+        if start_time is not None:
+            self.start_time = start_time
         if terminal_open_type is not None:
             self.terminal_open_type = terminal_open_type
+        if title is not None:
+            self.title = title
+        if utc_offset is not None:
+            self.utc_offset = utc_offset
         if variable is not None:
             self.variable = variable
         if website_url is not None:
@@ -130,6 +175,111 @@ class ExtendAttrsForGetTemplateV2Output(object):
         self._create_from = create_from
 
     @property
+    def description(self):
+        """Gets the description of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The description of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._description
+
+    @description.setter
+    def description(self, description):
+        """Sets the description of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param description: The description of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._description = description
+
+    @property
+    def end_time(self):
+        """Gets the end_time of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The end_time of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._end_time
+
+    @end_time.setter
+    def end_time(self, end_time):
+        """Sets the end_time of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param end_time: The end_time of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._end_time = end_time
+
+    @property
+    def label(self):
+        """Gets the label of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The label of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._label
+
+    @label.setter
+    def label(self, label):
+        """Sets the label of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param label: The label of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._label = label
+
+    @property
+    def latitude(self):
+        """Gets the latitude of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The latitude of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._latitude
+
+    @latitude.setter
+    def latitude(self, latitude):
+        """Sets the latitude of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param latitude: The latitude of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._latitude = latitude
+
+    @property
+    def longitude(self):
+        """Gets the longitude of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The longitude of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._longitude
+
+    @longitude.setter
+    def longitude(self, longitude):
+        """Sets the longitude of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param longitude: The longitude of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._longitude = longitude
+
+    @property
     def phone_number(self):
         """Gets the phone_number of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
 
@@ -172,6 +322,48 @@ class ExtendAttrsForGetTemplateV2Output(object):
         self._phone_type = phone_type
 
     @property
+    def postback(self):
+        """Gets the postback of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The postback of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._postback
+
+    @postback.setter
+    def postback(self, postback):
+        """Sets the postback of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param postback: The postback of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._postback = postback
+
+    @property
+    def start_time(self):
+        """Gets the start_time of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The start_time of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._start_time
+
+    @start_time.setter
+    def start_time(self, start_time):
+        """Sets the start_time of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param start_time: The start_time of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._start_time = start_time
+
+    @property
     def terminal_open_type(self):
         """Gets the terminal_open_type of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
 
@@ -191,6 +383,48 @@ class ExtendAttrsForGetTemplateV2Output(object):
         """
 
         self._terminal_open_type = terminal_open_type
+
+    @property
+    def title(self):
+        """Gets the title of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The title of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._title
+
+    @title.setter
+    def title(self, title):
+        """Sets the title of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param title: The title of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._title = title
+
+    @property
+    def utc_offset(self):
+        """Gets the utc_offset of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+
+
+        :return: The utc_offset of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :rtype: str
+        """
+        return self._utc_offset
+
+    @utc_offset.setter
+    def utc_offset(self, utc_offset):
+        """Sets the utc_offset of this ExtendAttrsForGetTemplateV2Output.
+
+
+        :param utc_offset: The utc_offset of this ExtendAttrsForGetTemplateV2Output.  # noqa: E501
+        :type: str
+        """
+
+        self._utc_offset = utc_offset
 
     @property
     def variable(self):

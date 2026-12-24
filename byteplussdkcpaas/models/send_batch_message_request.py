@@ -33,40 +33,51 @@ class SendBatchMessageRequest(object):
                             and the value is json key in definition.
     """
     swagger_types = {
+        'bp_rcs_sender': 'str',
         'language_code': 'str',
         'priority': 'list[PriorityForSendBatchMessageInput]',
         'receiver': 'list[ReceiverForSendBatchMessageInput]',
         'scene_template_code': 'str',
         'sid': 'str',
+        'sms_sender': 'str',
         'tag': 'str',
-        'task_name': 'str'
+        'task_name': 'str',
+        'whatsapp_sender': 'str'
     }
 
     attribute_map = {
+        'bp_rcs_sender': 'BpRcsSender',
         'language_code': 'LanguageCode',
         'priority': 'Priority',
         'receiver': 'Receiver',
         'scene_template_code': 'SceneTemplateCode',
         'sid': 'Sid',
+        'sms_sender': 'SmsSender',
         'tag': 'Tag',
-        'task_name': 'TaskName'
+        'task_name': 'TaskName',
+        'whatsapp_sender': 'WhatsappSender'
     }
 
-    def __init__(self, language_code=None, priority=None, receiver=None, scene_template_code=None, sid=None, tag=None, task_name=None, _configuration=None):  # noqa: E501
+    def __init__(self, bp_rcs_sender=None, language_code=None, priority=None, receiver=None, scene_template_code=None, sid=None, sms_sender=None, tag=None, task_name=None, whatsapp_sender=None, _configuration=None):  # noqa: E501
         """SendBatchMessageRequest - a model defined in Swagger"""  # noqa: E501
         if _configuration is None:
             _configuration = Configuration()
         self._configuration = _configuration
 
+        self._bp_rcs_sender = None
         self._language_code = None
         self._priority = None
         self._receiver = None
         self._scene_template_code = None
         self._sid = None
+        self._sms_sender = None
         self._tag = None
         self._task_name = None
+        self._whatsapp_sender = None
         self.discriminator = None
 
+        if bp_rcs_sender is not None:
+            self.bp_rcs_sender = bp_rcs_sender
         if language_code is not None:
             self.language_code = language_code
         if priority is not None:
@@ -75,10 +86,35 @@ class SendBatchMessageRequest(object):
             self.receiver = receiver
         self.scene_template_code = scene_template_code
         self.sid = sid
+        if sms_sender is not None:
+            self.sms_sender = sms_sender
         if tag is not None:
             self.tag = tag
         if task_name is not None:
             self.task_name = task_name
+        if whatsapp_sender is not None:
+            self.whatsapp_sender = whatsapp_sender
+
+    @property
+    def bp_rcs_sender(self):
+        """Gets the bp_rcs_sender of this SendBatchMessageRequest.  # noqa: E501
+
+
+        :return: The bp_rcs_sender of this SendBatchMessageRequest.  # noqa: E501
+        :rtype: str
+        """
+        return self._bp_rcs_sender
+
+    @bp_rcs_sender.setter
+    def bp_rcs_sender(self, bp_rcs_sender):
+        """Sets the bp_rcs_sender of this SendBatchMessageRequest.
+
+
+        :param bp_rcs_sender: The bp_rcs_sender of this SendBatchMessageRequest.  # noqa: E501
+        :type: str
+        """
+
+        self._bp_rcs_sender = bp_rcs_sender
 
     @property
     def language_code(self):
@@ -190,6 +226,27 @@ class SendBatchMessageRequest(object):
         self._sid = sid
 
     @property
+    def sms_sender(self):
+        """Gets the sms_sender of this SendBatchMessageRequest.  # noqa: E501
+
+
+        :return: The sms_sender of this SendBatchMessageRequest.  # noqa: E501
+        :rtype: str
+        """
+        return self._sms_sender
+
+    @sms_sender.setter
+    def sms_sender(self, sms_sender):
+        """Sets the sms_sender of this SendBatchMessageRequest.
+
+
+        :param sms_sender: The sms_sender of this SendBatchMessageRequest.  # noqa: E501
+        :type: str
+        """
+
+        self._sms_sender = sms_sender
+
+    @property
     def tag(self):
         """Gets the tag of this SendBatchMessageRequest.  # noqa: E501
 
@@ -230,6 +287,27 @@ class SendBatchMessageRequest(object):
         """
 
         self._task_name = task_name
+
+    @property
+    def whatsapp_sender(self):
+        """Gets the whatsapp_sender of this SendBatchMessageRequest.  # noqa: E501
+
+
+        :return: The whatsapp_sender of this SendBatchMessageRequest.  # noqa: E501
+        :rtype: str
+        """
+        return self._whatsapp_sender
+
+    @whatsapp_sender.setter
+    def whatsapp_sender(self, whatsapp_sender):
+        """Sets the whatsapp_sender of this SendBatchMessageRequest.
+
+
+        :param whatsapp_sender: The whatsapp_sender of this SendBatchMessageRequest.  # noqa: E501
+        :type: str
+        """
+
+        self._whatsapp_sender = whatsapp_sender
 
     def to_dict(self):
         """Returns the model properties as a dict"""

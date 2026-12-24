@@ -1,5 +1,11 @@
 {
-  "description": "CPAAS: added CreateTemplateV2, GetTemplateV2, ListTemplateV2, SendBatchMessage, SendMessage",
+  "actions": [
+    "CreateTemplateV2",
+    "GetTemplateV2",
+    "SendBatchMessage",
+    "SendMessage"
+  ],
+  "description": "CPAAS: modified SendMessage, CreateTemplateV2, GetTemplateV2, SendBatchMessage",
   "modules": "service/cpaas",
   "type": "feature"
 }
