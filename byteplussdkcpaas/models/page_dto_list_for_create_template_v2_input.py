@@ -33,6 +33,8 @@ class PageDTOListForCreateTemplateV2Input(object):
                             and the value is json key in definition.
     """
     swagger_types = {
+        'card_orientation': 'str',
+        'image_alignment': 'str',
         'page_element_dto_list': 'list[PageElementDTOListForCreateTemplateV2Input]',
         'page_link_list': 'list[PageLinkListForCreateTemplateV2Input]',
         'page_name': 'str',
@@ -40,24 +42,32 @@ class PageDTOListForCreateTemplateV2Input(object):
     }
 
     attribute_map = {
+        'card_orientation': 'CardOrientation',
+        'image_alignment': 'ImageAlignment',
         'page_element_dto_list': 'PageElementDTOList',
         'page_link_list': 'PageLinkList',
         'page_name': 'PageName',
         'page_type': 'PageType'
     }
 
-    def __init__(self, page_element_dto_list=None, page_link_list=None, page_name=None, page_type=None, _configuration=None):  # noqa: E501
+    def __init__(self, card_orientation=None, image_alignment=None, page_element_dto_list=None, page_link_list=None, page_name=None, page_type=None, _configuration=None):  # noqa: E501
         """PageDTOListForCreateTemplateV2Input - a model defined in Swagger"""  # noqa: E501
         if _configuration is None:
             _configuration = Configuration()
         self._configuration = _configuration
 
+        self._card_orientation = None
+        self._image_alignment = None
         self._page_element_dto_list = None
         self._page_link_list = None
         self._page_name = None
         self._page_type = None
         self.discriminator = None
 
+        if card_orientation is not None:
+            self.card_orientation = card_orientation
+        if image_alignment is not None:
+            self.image_alignment = image_alignment
         if page_element_dto_list is not None:
             self.page_element_dto_list = page_element_dto_list
         if page_link_list is not None:
@@ -66,6 +76,48 @@ class PageDTOListForCreateTemplateV2Input(object):
             self.page_name = page_name
         if page_type is not None:
             self.page_type = page_type
+
+    @property
+    def card_orientation(self):
+        """Gets the card_orientation of this PageDTOListForCreateTemplateV2Input.  # noqa: E501
+
+
+        :return: The card_orientation of this PageDTOListForCreateTemplateV2Input.  # noqa: E501
+        :rtype: str
+        """
+        return self._card_orientation
+
+    @card_orientation.setter
+    def card_orientation(self, card_orientation):
+        """Sets the card_orientation of this PageDTOListForCreateTemplateV2Input.
+
+
+        :param card_orientation: The card_orientation of this PageDTOListForCreateTemplateV2Input.  # noqa: E501
+        :type: str
+        """
+
+        self._card_orientation = card_orientation
+
+    @property
+    def image_alignment(self):
+        """Gets the image_alignment of this PageDTOListForCreateTemplateV2Input.  # noqa: E501
+
+
+        :return: The image_alignment of this PageDTOListForCreateTemplateV2Input.  # noqa: E501
+        :rtype: str
+        """
+        return self._image_alignment
+
+    @image_alignment.setter
+    def image_alignment(self, image_alignment):
+        """Sets the image_alignment of this PageDTOListForCreateTemplateV2Input.
+
+
+        :param image_alignment: The image_alignment of this PageDTOListForCreateTemplateV2Input.  # noqa: E501
+        :type: str
+        """
+
+        self._image_alignment = image_alignment
 
     @property
     def page_element_dto_list(self):
